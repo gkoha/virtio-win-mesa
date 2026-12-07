@@ -166,6 +166,24 @@ t12RowMajorFormat(DXGI_FORMAT fmt)
     }
 }
 
+static BOOL
+t12IsPresentableFormat(DXGI_FORMAT fmt)
+{
+    switch (fmt) {
+    case DXGI_FORMAT_B8G8R8A8_UNORM:
+    case DXGI_FORMAT_B8G8R8A8_UNORM_SRGB:
+    case DXGI_FORMAT_B8G8R8X8_UNORM:
+    case DXGI_FORMAT_B8G8R8X8_UNORM_SRGB:
+    case DXGI_FORMAT_R8G8B8A8_UNORM:
+    case DXGI_FORMAT_R8G8B8A8_UNORM_SRGB:
+    case DXGI_FORMAT_R10G10B10A2_UNORM:
+    case DXGI_FORMAT_R16G16B16A16_FLOAT:
+        return TRUE;
+    default:
+        return FALSE;
+    }
+}
+
 /* The only shape and formats D3D12 permits a ROW_MAJOR -- and therefore
  * CPU-accessible -- texture to have.  Anything else (mipped, arrayed,
  * volume, multisampled, a render/depth target, or a format above) can only
@@ -251,6 +269,9 @@ triton12CreateCompanion(PTRITON12_DEVICE p, PTRITON12_RESOURCE r,
     cd.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
     cd.SampleDesc.Count = 1;
     cd.SampleDesc.Quality = 0;
+    /* Companion is only a CopyResource destination + DWM SRV; stripping UAV
+     * avoids unnecessary storage-image dmabuf export restrictions on host. */
+    cd.Flags &= ~D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
     HRESULT hr = ID3D12Device_CreateCommittedResource(
         p->pDev, props, hf, &cd, D3D12_RESOURCE_STATE_COMMON, NULL,
         &IID_ID3D12Resource, (void **)&r->pCompanion);
@@ -330,7 +351,8 @@ t12CreateHeapAndResourceCore(D3D12DDI_HDEVICE hDevice,
         const BOOL rtTex =
             t12IsSimpleTexture2D(pResDesc) &&
             pResDesc->SampleDesc.Count <= 1 &&
-            !!(pResDesc->Flags & D3D12DDI_RESOURCE_FLAG_0003_RENDER_TARGET);
+            !!(pResDesc->Flags & D3D12DDI_RESOURCE_FLAG_0003_RENDER_TARGET) &&
+            t12IsPresentableFormat(pResDesc->Format);
         const BOOL shared = primary || rtTex;
         /* Companion mode: an rtTex resource is created NATIVE -- optimally
          * tiled, never substituted with a linear shm impostor -- and the
